@@ -102,6 +102,7 @@ export default async function telegram({ hub, options, log, signal }: ChannelCon
     if (tap) {
       if (String(tap.message?.chat?.id) !== String(chatId)) return;
       const [tag, card, choice] = String(tap.data ?? "").split(":");
+      // Only tag "a" is ours: it prefixes the callback_data of an option button on one of this channel's card messages.
       if (tag !== "a" || !/^\d+$/.test(card) || !/^\d+$/.test(choice)) return;
       await call("answerCallbackQuery", { callback_query_id: tap.id }).catch(() => {});
       const by = tap.from?.username ?? String(tap.from?.id ?? "");
