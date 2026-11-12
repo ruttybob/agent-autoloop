@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { HOME } from "./home.ts";
 import { privateDirectory } from "./files.ts";
+import { t } from "./i18n.ts";
 
 export type ChannelConfig = { use?: string; key: string; [option: string]: unknown };
 export type Config = {
@@ -13,6 +14,8 @@ export type Config = {
   channels?: Record<string, ChannelConfig>;
   source?: { name: string; key: string };
   owner?: string;
+  /** The interface language; only English has a dictionary today, anything else shows Chinese. */
+  lang?: "en";
 };
 
 export const CONFIG_FILE = path.join(HOME, "config.json");
@@ -20,10 +23,10 @@ export const CONFIG_FILE = path.join(HOME, "config.json");
 /** The hub's address: host:port, or [host]:port for an IPv6 address. A bare port is a mistake, not every interface. */
 export function parseListen(listen: string) {
   const match = /^\[([0-9a-fA-F:.]+)\]:([0-9]+)$/.exec(listen) ?? /^([^:\s]+):([0-9]+)$/.exec(listen);
-  if (!match) throw new Error(`hub.listen 要写成 主机:端口（IPv6 用 [地址]:端口）：${listen}`);
+  if (!match) throw new Error(t('hub.listen 要写成 主机:端口（IPv6 用 [地址]:端口）：{"listen"}', { listen }));
   const port = Number(match[2]);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`hub.listen 的端口要在 1 到 65535 之间：${listen}`);
+    throw new Error(t('hub.listen 的端口要在 1 到 65535 之间：{"listen"}', { listen }));
   }
   return { host: match[1], port };
 }
@@ -32,15 +35,14 @@ export function parseListen(listen: string) {
 export function cantListen(error: NodeJS.ErrnoException, platform = process.platform) {
   const said = `can't listen: ${error}`;
   if (platform !== "win32" || error.code !== "EACCES") return said;
-  return (
-    `${said}。这个端口可能在 Windows 的系统保留范围里（Hyper-V、WSL 常占一段，重启后还会变），` +
-    "运行 netsh int ipv4 show excludedportrange protocol=tcp 查看；" +
-    `换一个范围外的端口：改 ${CONFIG_FILE} 里的 url 和 hub.listen（hub.publicUrl 是本机地址时也改），再重启中台`
+  return t(
+    '{"said"}。这个端口可能在 Windows 的系统保留范围里（Hyper-V、WSL 常占一段，重启后还会变），运行 netsh int ipv4 show excludedportrange protocol=tcp 查看；换一个范围外的端口：改 {"file"} 里的 url 和 hub.listen（hub.publicUrl 是本机地址时也改），再重启中台',
+    { said, file: CONFIG_FILE },
   );
 }
 
 export function readConfig(): Config {
-  if (!existsSync(CONFIG_FILE)) throw new Error("还没装好：先运行 agent-autoloop init");
+  if (!existsSync(CONFIG_FILE)) throw new Error(t("还没装好：先运行 agent-autoloop init"));
   return JSON.parse(readFileSync(CONFIG_FILE, "utf8")) as Config;
 }
 
