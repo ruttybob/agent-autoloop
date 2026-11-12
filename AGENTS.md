@@ -64,7 +64,7 @@ These count as errors:
 
 ## Kernel boundary
 
-`decide(view, input, now, environment)` produces only facts; judgment and commit happen in the same transaction, views are read by index, and judgment keeps only this round's changes; `evolve` holds the exclusive write to the persisted projection, `commit` the exclusive append to the log. The kernel never reads the clock, draws random numbers, or reads environment or files. Time, rule changes, the master key and requests come in from the shell; `host/http.ts` only converts Node requests into `Request`. Views can be rebuilt from the log at any time — business data is never modified bypassing the log. Rule versions, answers and receipts are all readable via `why` and `/v1/stream`.
+`decide(view, input, now, environment)` produces only facts; judgment and commit happen in the same transaction, views are read by index, and judgment keeps only this round's changes; `evolve` holds the exclusive write to the persisted projection, `commit` the exclusive append to the log. The kernel never reads the clock, draws random numbers, or reads environment or files. The one exception is the locale lookup `t()` from `host/i18n`: a pure dictionary lookup whose dictionary is loaded once at startup, so calling it is not reading the clock, randomness, environment or files itself. Time, rule changes, the master key and requests come in from the shell; `host/http.ts` only converts Node requests into `Request`. Views can be rebuilt from the log at any time — business data is never modified bypassing the log. Rule versions, answers and receipts are all readable via `why` and `/v1/stream`.
 
 ## Plugin and delivery boundaries
 
