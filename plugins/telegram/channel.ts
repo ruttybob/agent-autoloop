@@ -33,8 +33,10 @@ export default async function telegram({ hub, options, log, signal }: ChannelCon
   if (!token || chatId === undefined) throw new Error(t("Telegram 通道要在 config.json 写 token 和 chatId"));
   const base = String(options.api ?? "https://api.telegram.org").replace(/\/$/, "");
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  // The card a typed reply answers: the last one this channel sent while it was still open.
+  // The card a bare typed reply answers: the last one this channel sent while it was still open.
   let open: number | null = null;
+  // Which of this channel's own chat messages belongs to which card, so a reply can be aimed at the card it quotes.
+  const sent = new Map<string, number>();
   const call = async (method: string, body: unknown, deadline = AbortSignal.timeout(30_000)) => {
     const response = await fetch(`${base}/bot${token}/${method}`, {
       method: "POST",
@@ -84,6 +86,7 @@ export default async function telegram({ hub, options, log, signal }: ChannelCon
             if (!String(error).includes("message is not modified")) throw error;
           }
         } else ref = String((await call("sendMessage", { chat_id: chatId, text, ...markup(card) })).message_id);
+        sent.set(ref, card.id);
         open = card.state === "open" ? card.id : null;
         await hub.delivered(card.id, card.version, ref);
       } catch (error) {
@@ -113,10 +116,13 @@ export default async function telegram({ hub, options, log, signal }: ChannelCon
     const message = update.message;
     if (message?.text && String(message.chat?.id) === String(chatId)) {
       const text = String(message.text).trim();
-      if (!text || open === null) return;
+      if (!text) return;
+      // A reply to one of this channel's card messages answers that card; bare text answers the latest open one.
+      const target = sent.get(String(message.reply_to_message?.message_id ?? "")) ?? open;
+      if (target === null) return;
       const by = message.from?.username ?? String(message.from?.id ?? "");
-      const counted = await hub.answer(open, { text, by, ref: String(message.message_id) });
-      log(`card ${open}: words by ${by}, ${counted.changed ? "counted" : "already settled"}`);
+      const counted = await hub.answer(target, { text, by, ref: String(message.message_id) });
+      log(`card ${target}: words by ${by}, ${counted.changed ? "counted" : "already settled"}`);
     }
   }
 

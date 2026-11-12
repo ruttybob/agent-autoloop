@@ -201,7 +201,10 @@ test("a reply to one of the channel's card messages answers that card; bare text
         chat: { id: 42 },
       },
     },
-    { update_id: 6, message: { message_id: 201, text: "后面的都留着", from: { id: 7, username: "owner" }, chat: { id: 42 } } },
+    {
+      update_id: 6,
+      message: { message_id: 201, text: "后面的都留着", from: { id: 7, username: "owner" }, chat: { id: 42 } },
+    },
   );
   const stop = new AbortController();
   const seen: unknown[][] = [];
