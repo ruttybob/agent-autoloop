@@ -306,7 +306,8 @@ export function render(state: any, { color, columns }: { color: boolean; columns
       parts.push([t('你选了 {"option"}', { option: card.options[card.choice] }), green]);
     if (card.answer) parts.push([t('你说：{"text"}', { text: card.answer }), (text) => text]);
     // A notice dealt with says so already in its label.
-    if (card.result && card.result !== "已处理") parts.push([unlinked(card.result), (text) => text]);
+    // The stored result is the translated 已处理 itself, so the comparison must go through the same lookup.
+    if (card.result && card.result !== t("已处理")) parts.push([unlinked(card.result), (text) => text]);
     else if (card.state === "decided") parts.push([t("Agent 接着在做"), dim]);
     // What `tell` says is closed as soon as it's made, so this is where it's read; one line keeps the list a list.
     else if (card.kind === "notice" && card.text) parts.push([unlinked(card.text), dim]);
