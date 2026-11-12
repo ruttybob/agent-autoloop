@@ -174,6 +174,39 @@ test(
   },
 );
 
+test("a handled notice's stored result is the translated word itself, so it never says it twice", async () => {
+  const { t, resetLang } = await import("../host/i18n.ts");
+  const card = (result: string) => ({
+    id: 6,
+    kind: "notice",
+    state: "closed",
+    title: "告诉你",
+    text: "第一段",
+    options: [] as string[],
+    choice: null,
+    answer: null,
+    result,
+  });
+  const says = (state: object, word: string) => {
+    const text = render(state, { color: false, columns: 100 });
+    const hits = text.split("\n").filter((line) => line.includes(word));
+    return [hits.length, text] as const;
+  };
+  const quiet = { ...state, runs: [], cards: [] };
+  // The kernel stored the result under the same language the view renders in, so both sides read the same dictionary.
+  process.env.AGENT_AUTOLOOP_LANG = "en";
+  resetLang();
+  try {
+    const [count, text] = says({ ...quiet, recentCards: [card(t("已处理"))] }, t("已处理"));
+    assert.equal(count, 1, "the label is the only place the word shows:\n" + text);
+  } finally {
+    delete process.env.AGENT_AUTOLOOP_LANG;
+    resetLang();
+  }
+  const [zhCount, zhText] = says({ ...quiet, recentCards: [card("已处理")] }, "已处理");
+  assert.equal(zhCount, 1, "Chinese is suppressed too:\n" + zhText);
+});
+
 test("on Windows the replay command quotes the way PowerShell reads single quotes", () => {
   assert.equal(replayCommand("中台意见", since, true), `agent-autoloop replay 中台意见 --since ${since}`);
   assert.equal(replayCommand("it's $x", since, true), `agent-autoloop replay 'it''s $x' --since ${since}`);
