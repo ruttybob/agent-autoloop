@@ -3,29 +3,35 @@ import { describeCron, nextRun, parseCron } from "../kernel/cron.ts";
 import { cronOf, eventRule, typeMatches, type Rule, type Rules } from "../kernel/rules.ts";
 import { parseRules } from "../protocol/rules.ts";
 import { parseEvent } from "../protocol/validate.ts";
+import { localeTag, t } from "../host/i18n.ts";
 
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const clock = (zone: string) =>
   ({ timeZone: zone, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) as const;
 const when = (rule: Rule, rules: Rules, now: number) =>
   eventRule(rule)
-    ? `来源 ${rule.when.source} · ${rule.when.types.join("、")}`
-    : `定时 ${describeCron(cronOf(rule))}（下次 ${new Date(
-        nextRun(parseCron(cronOf(rule))!, now, rules.timezone)!,
-      ).toLocaleString("zh-CN", clock(rules.timezone))}）`;
+    ? t('来源 {"source"} · {"types"}', { source: rule.when.source, types: rule.when.types.join(t("、")) })
+    : t('定时 {"cron"}（下次 {"when"}）', {
+        cron: describeCron(cronOf(rule)),
+        when: new Date(nextRun(parseCron(cronOf(rule))!, now, rules.timezone)!).toLocaleString(
+          localeTag(),
+          clock(rules.timezone),
+        ),
+      });
 
 function details(rule: Rule, rules: Rules, now: number) {
   const parts = [when(rule, rules, now), `→ ${rule.to}`, rule.cwd];
-  if (rule.parallel) parts.push(`并发 ${rule.parallel}`);
-  if (rule.maxActive) parts.push(`本规则最多同时 ${rule.maxActive} 轮`);
-  if (rule.channels?.length) parts.push(`只发 ${rule.channels.join("、")}`);
-  if (rule.resume) parts.push("接着上一轮的会话");
-  if (rule.title) parts.push(`会话标题 ${rule.title}`);
-  if (rule.group !== rule.name) parts.push(`组 ${rule.group}`);
-  if (rule.tell !== "needed") parts.push(`通知 ${rule.tell}`);
-  if (rule.skill) parts.push("有 Skill");
-  if (rule.prompt) parts.push("有 Prompt");
-  if (rule.emits) parts.push(`可发 ${rule.emits.source} ${rule.emits.types.join("、")}`);
+  if (rule.parallel) parts.push(t('并发 {"n"}', { n: rule.parallel }));
+  if (rule.maxActive) parts.push(t('本规则最多同时 {"n"} 轮', { n: rule.maxActive }));
+  if (rule.channels?.length) parts.push(t('只发 {"channels"}', { channels: rule.channels.join(t("、")) }));
+  if (rule.resume) parts.push(t("接着上一轮的会话"));
+  if (rule.title) parts.push(t('会话标题 {"title"}', { title: rule.title }));
+  if (rule.group !== rule.name) parts.push(t('组 {"group"}', { group: rule.group }));
+  if (rule.tell !== "needed") parts.push(t('通知 {"when"}', { when: rule.tell }));
+  if (rule.skill) parts.push(t("有 Skill"));
+  if (rule.prompt) parts.push(t("有 Prompt"));
+  if (rule.emits)
+    parts.push(t('可发 {"source"} {"types"}', { source: rule.emits.source, types: rule.emits.types.join(t("、")) }));
   return parts.join(" · ");
 }
 
@@ -33,32 +39,66 @@ function details(rule: Rule, rules: Rules, now: number) {
 export function explainRules(text: string, now = Date.now(), zone = localZone()): string[] {
   const rules = parseRules(text, now, zone);
   const lines = [
-    `时区 ${rules.timezone}；先问你：${rules.askFirst.join("、")}；${rules.rules.length} 条规则`,
-    `来源：${Object.entries(rules.sources)
-      .map(([id, source]) => `${id}（${source.name}）`)
-      .join("、")}`,
-    `Agent：${Object.entries(rules.agents)
-      .map(([id, agent]) => {
-        const limit = agent.maxActive ? `，最多同时 ${agent.maxActive} 轮` : "";
-        return `${id}（${agent.name}，${agent.worker}，权限 ${agent.access}${limit}）`;
-      })
-      .join("、")}`,
+    t('时区 {"zone"}；先问你：{"askFirst"}；{"n"} 条规则', {
+      zone: rules.timezone,
+      askFirst: rules.askFirst.join(t("、")),
+      n: rules.rules.length,
+    }),
+    t('来源：{"sources"}', {
+      sources: Object.entries(rules.sources)
+        .map(([id, source]) => t('{"id"}（{"name"}）', { id, name: source.name }))
+        .join(t("、")),
+    }),
+    t('Agent：{"agents"}', {
+      agents: Object.entries(rules.agents)
+        .map(([id, agent]) => {
+          const limit = agent.maxActive ? t('，最多同时 {"n"} 轮', { n: agent.maxActive }) : "";
+          return t('{"id"}（{"name"}，{"worker"}，权限 {"access"}{"limit"}）', {
+            id,
+            name: agent.name,
+            worker: agent.worker,
+            access: agent.access,
+            limit,
+          });
+        })
+        .join(t("、")),
+    }),
   ];
   if (Object.keys(rules.channels).length)
     lines.push(
-      `通道：${Object.entries(rules.channels)
-        .map(([id, channel]) => {
-          const answerers = channel.answerers?.length ? `，回答人 ${channel.answerers.join("、")}` : "";
-          return `${id}（${channel.name}${answerers}${channel.links ? "，带链接" : ""}）`;
-        })
-        .join("、")}`,
+      t('通道：{"channels"}', {
+        channels: Object.entries(rules.channels)
+          .map(([id, channel]) => {
+            const answerers = channel.answerers?.length
+              ? t('，回答人 {"who"}', { who: channel.answerers.join(t("、")) })
+              : "";
+            return t('{"id"}（{"name"}{"answerers"}{"links"}）', {
+              id,
+              name: channel.name,
+              answerers,
+              links: channel.links ? t("，带链接") : "",
+            });
+          })
+          .join(t("、")),
+      }),
     );
-  if (rules.defaultChannels) lines.push(`没写 channels 的卡片和通知默认只发 ${rules.defaultChannels.join("、")}`);
-  lines.push("规则：");
-  for (const rule of rules.rules) lines.push(`  ${rule.name}：${details(rule, rules, now)}`);
+  if (rules.defaultChannels)
+    lines.push(t('没写 channels 的卡片和通知默认只发 {"channels"}', { channels: rules.defaultChannels.join(t("、")) }));
+  lines.push(t("规则："));
+  for (const rule of rules.rules)
+    lines.push(t('  {"name"}：{"details"}', { name: rule.name, details: details(rule, rules, now) }));
   for (const task of rules.elsewhere) {
-    const answers = task.cwd ? `；问你的，回答后交给 ${rules.agents[task.to].name} 在 ${task.cwd} 接着做` : "";
-    lines.push(`  ${task.name}：在别处（${task.where}）${describeCron(task.cron)}${answers}`);
+    const answers = task.cwd
+      ? t('；问你的，回答后交给 {"agent"} 在 {"cwd"} 接着做', { agent: rules.agents[task.to].name, cwd: task.cwd })
+      : "";
+    lines.push(
+      t('  {"name"}：在别处（{"where"}）{"cron"}{"answers"}', {
+        name: task.name,
+        where: task.where,
+        cron: describeCron(task.cron),
+        answers,
+      }),
+    );
   }
   return lines;
 }
@@ -73,16 +113,23 @@ export function previewEvent(
 ): string[] {
   const rules = parseRules(text, now, zone);
   const parsed = parseEvent(event);
-  const lines = [`事件：${source} ${parsed.type}${parsed.subject ? ` ${parsed.subject}` : ""}`];
-  if (!rules.sources[source]) lines.push(`来源 ${source} 没有登记在 rules.json 的 sources 里`);
+  const lines = [
+    t('事件：{"source"} {"type"}{"subject"}', {
+      source,
+      type: parsed.type,
+      subject: parsed.subject ? t(' {"subject"}', { subject: parsed.subject }) : "",
+    }),
+  ];
+  if (!rules.sources[source]) lines.push(t('来源 {"source"} 没有登记在 rules.json 的 sources 里', { source }));
   const matched = rules.rules.filter(
     (rule) => eventRule(rule) && rule.when.source === source && typeMatches(rule.when.types, parsed.type),
   );
   if (!matched.length) {
-    lines.push("没有规则接这条事件；真发出去会记成「没有规则接的事件」。");
+    lines.push(t("没有规则接这条事件；真发出去会记成「没有规则接的事件」。"));
     return lines;
   }
-  lines.push("会派给：");
-  for (const rule of matched) lines.push(`  ${rule.name} → ${rule.to} · ${rule.cwd}`);
+  lines.push(t("会派给："));
+  for (const rule of matched)
+    lines.push(t('  {"name"} → {"to"} · {"cwd"}', { name: rule.name, to: rule.to, cwd: rule.cwd }));
   return lines;
 }
