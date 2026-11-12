@@ -44,7 +44,7 @@ export default {
     let started = false;
     let settled = false;
     let aborted = false;
-    let usage: Usage | undefined;
+    let sessionUsage: Usage | undefined;
     let said: { text?: string; stop?: string; error?: string } | undefined;
     let retryError: string | undefined;
     for (const line of stdout.split("\n")) {
@@ -58,8 +58,9 @@ export default {
       if (!event || typeof event !== "object") continue;
       if (event.type === "session" && typeof event.id === "string") session = event.id;
       else if (event.type === "agent_start") started = true;
-      // The usage of a message_update is the session's running total, so the last one seen is the truth so far.
-      else if (event.type === "message_update") usage = usageOf(event.usage) ?? usage;
+      // pi's usage figures are the session's running total — each message's input carries the whole conversation so
+      // far — so they go to sessionUsage and the worker counts each round's rise from the session's saved baseline.
+      else if (event.type === "message_update") sessionUsage = usageOf(event.usage) ?? sessionUsage;
       else if (event.type === "auto_retry_end" && event.success === false && typeof event.finalError === "string")
         retryError = event.finalError;
       else if (event.type === "message_end" && event.message?.role === "assistant") {
@@ -73,7 +74,7 @@ export default {
           stop: typeof message.stopReason === "string" ? message.stopReason : undefined,
           error: typeof message.errorMessage === "string" ? message.errorMessage : undefined,
         };
-        usage = usageOf(message.usage) ?? usage;
+        sessionUsage = usageOf(message.usage) ?? sessionUsage;
       } else if (event.type === "agent_settled") {
         settled = true;
         aborted = event.aborted === true;
@@ -82,7 +83,7 @@ export default {
     const reading: Reading = {
       ...(session && { session }),
       ...(started && { started: true }),
-      ...(usage && { usage }),
+      ...(sessionUsage && { sessionUsage }),
     };
     if (!settled) {
       if (code === null) return reading; // still running, so nothing to conclude
