@@ -1,102 +1,102 @@
-# 给改这个仓库的 Agent
+# For agents working in this repo
 
-先读 [docs/protocol.md](docs/protocol.md) 和 [架构图](docs/architecture.svg)：它们说明最终实现。
+This is ruttybob's personal fork of KKKKhazix/agent-autoloop, run by one person — the owner. Agent sessions do the engineering; everything below assumes a single maintainer (strategy: [docs/adr/0001-hybrid-fork-strategy.md](docs/adr/0001-hybrid-fork-strategy.md)).
 
-## 原则
+First read [docs/protocol.md](docs/protocol.md) (stays Chinese) and the [architecture diagram](docs/architecture.en.svg): they describe the finished system.
 
-- **内核只收、只分、只派、只记。** `kernel/` 不主动连接任何东西，不知道任何产品的名字。`tests/purity.test.ts` 守着这几条，也守着 host、protocol、worker 不认识具体产品。新的产品、新的连接方式都是外面的插件。
-- **没有界面。** 中台只有口子：事件插件、接单程序、通道、本人。总览页、大屏都是别人用这些口子做的客户端，不进这个仓库。唯一的页面是卡片链接：一个不跑脚本的表单，给只会发文字的通道用。
-- **协议是产品。** 改协议就是改所有插件的约定：先核对 `docs/protocol.md` 与现有行为测试，改了要写清兼容。
-- **文字是资料，规则才是指令。** 事件里的字不进提示词，也影响不了交给谁、在哪、用什么权限。
-- **一轮不等人。** 要问人就结束这一轮。不加任何让 Agent 阻塞等待的东西。
-- **没有运行时依赖。** Node 24 自带的够用。`package.json` 不写 `dependencies`。
-- 代码只写现在需要的。加锁、重试、兜底，要有真实事故或接口文档作依据。
+## Upstream and configured surface
 
-## 怎么改
+Keep merging upstream; never hard-fork. Plugins we don't use (`claude`, `codex`, `zcode`, `feishu`) stay in the repo, dormant: `loadPlugin` (host/plugins.ts) imports a plugin only when config names it, so never name them in config or rules, and never delete files or rewrite strings in place — that is what keeps merges clean. On an upstream merge conflict in AGENTS.md, **ours wins**: keep this file, take upstream's code.
 
-- 测试写在实现之前，每个测试文件开头先写它防的失败方式；修 bug 先写复现它的失败测试。一个行为一条测试，边角情况不单写，不补复述实现的测试。
-- `npm test`、`npm run typecheck` 和 `npm run format:check` 都要过。没动 `kernel/`、`protocol/`、`sim/` 时，`npm run test:quick` 跳过模拟和穷举，其余测试照跑。
-- `main` 合并前必须通过 Ubuntu、macOS 和 Windows 的 `check`，三项都核对 PR 的最终提交。
-- CI 由 `scripts/ci-scope.sh` 按改动范围分流：纯文档全部跳过；其他代码的 PR 跳过模拟和穷举；`kernel/`、`protocol/` 和模拟本身的 PR 另跑 2 万步模拟（`npm run test:sim`）；只有改 `tests/simulation.test.ts`、`sim/enumerate.ts` 的 PR 跑完整检查，别处跑不到它们。合进 main 后都再跑一遍快速测试和安装冒烟，跑起来的这一遍不会被后面的推送取消；还在排队的由更新的那一遍接替，它覆盖前面所有提交。`nightly` 工作流每天跑一次 20 万步模拟、穷举、强杀和变异，并用最新的 Node 跑快速测试和安装冒烟；改 `sim/` 或它自己的 PR 只跑强杀和变异。让测试读取某份文档时，同步改这个脚本。
-- `npm test` 跑固定种子的 20 万步模拟与有界穷举；涉及日志、到期表或并发时还跑 `npm run test:nightly`。变异必须先证明原版测试实际执行且通过，不拿语法错误当检出；漏过任何一处都算失败。
-- 升级不写数据迁移。事实日志是唯一的权威状态；投影及索引在同一事务内持久化，正常启动复用，格式指纹变化时从日志逐条重建；查询视图的列写在 `host/state.ts`，每次启动重建，不按版本加迁移文件。
-- 面向用户的字用中文大白话；代码注释用英文，只写代码看不出来的原因。
+Our config names only this surface:
 
-## 社区贡献
+- **Agents**: `acp`, `command`, `dsh`, plus our own `pi` adapter (the owner's daily harness).
+- **Channels**: `desktop`, `webhook`, plus our own `telegram` channel.
+- **Sources**: `github`, `gitlab`.
+- **Delivery pipeline: ON.** PRs to `main` get an agent review before merge; the reviewer is drawn from the configured agent set, never pinned to one tool.
+- **UI language**: English via `lang: "en"`; strings come from upstream `i18n/en` merges, never hardcoded over the i18n layer. [README.en.md](README.en.md) is the docs entry point.
 
-- 外部 PR 尽量合：要改的地方维护者直接在对方分支上改好再合，保留 PR 作者，不让对方反复修改。方向不对或合不了才关闭，并说明原因。
-- 外部 Issue 能做的由维护者修，不等对方提 PR。提交写 `Fixes #编号`，用 `Co-authored-by: <编号>+<账号>@users.noreply.github.com` 署上报告者。
+## Principles
 
-## 审查要点
+- **The kernel only receives, only dispatches, only records.** `kernel/` never connects out on its own and knows no product names. `tests/purity.test.ts` guards this, and that host, protocol and worker don't know specific products either. New products and new connection types are plugins outside.
+- **No UI.** The hub has only openings: event plugins, the worker, channels, the owner. Dashboards are other people's clients built on those openings; they don't enter this repo. The only pages are card links: a script-less form for channels that can only send text.
+- **The protocol is the product.** Changing the protocol changes every plugin's contract: first check [docs/protocol.md](docs/protocol.md) against existing behavior tests, and state compatibility clearly when it changes.
+- **Text is data; rules are instructions.** Wording inside events never enters prompts, and cannot influence who gets the event, in which directory, with what access.
+- **A round doesn't wait.** If a person is needed, end the round. Never add anything that makes an agent block and wait.
+- **No runtime dependencies.** Node 24 built-ins suffice; `package.json` carries no `dependencies`.
+- Write only the code needed now. Locks, retries and fallbacks need a real incident or an interface document as justification.
 
-改 `kernel/`、`worker/`、`protocol/`、`host/` 的 PR，合并前让一个没写这段代码的 Agent 审一遍：只给它代码，不给作者的结论。它要回答三句：改的函数还有谁在用；接外部程序的有没有真实运行记录；同类问题别处还有没有。把对应的提交号和审查结论记在 PR 的「如何验证」里，代码差异有变化就重新审。涉及安装、后台服务或接外部程序的改动，一起记下真机环境、跑到的步骤和结果。
+## How to change
 
-PR 一开出来就开审查，几个 PR 同时审，不排队。审查报的问题只修必须修的。必须修只算两种：真实用户大概率会碰到的，或者踩了下面这份清单的。几个罕见条件凑在一起才发生的记下来，有人碰到再修，不排进下一批；假程序复现不等于事故，不能当加兜底的依据。
+- Tests come before implementation; each test file opens with the failure mode it guards. A bug fix starts with a failing test that reproduces it. One behavior per test: no separate tests for corner cases, no tests that restate the implementation.
+- `npm test`, `npm run typecheck` and `npm run format:check` must pass. When `kernel/`, `protocol/` and `sim/` are untouched, `npm run test:quick` skips simulation and exhaustive enumeration and runs everything else.
+- Merging to `main` requires `check` green on Ubuntu, macOS and Windows, each checked on the PR's final commit.
+- CI is scoped by `scripts/ci-scope.sh` from changed paths: docs-only PRs skip everything; other code PRs skip simulation and exhaustive; PRs touching `kernel/`, `protocol/` or the simulation itself also run the 20k-step simulation (`npm run test:sim`); only PRs changing `tests/simulation.test.ts` or `sim/enumerate.ts` run the full checks — nothing else reaches them. After merge, quick tests and the install smoke re-run; a running run is not cancelled by later pushes, and a queued run is replaced by the newer one, which covers all earlier commits. The `nightly` workflow runs daily: 200k-step simulation, exhaustive, kill and mutation, plus quick tests and install smoke on the latest Node; PRs touching `sim/` or the workflow itself run only kill and mutation. When a test starts reading a document, update this script in the same change.
+- `npm test` runs the fixed-seed 200k-step simulation and bounded exhaustive; changes touching the log, expiry tables or concurrency also run `npm run test:nightly`. Mutation testing must first prove the original tests actually execute and pass; syntax errors don't count as detection. Any survivor is a failure.
+- Upgrades write no data migrations. The fact log is the only authoritative state; projections and indexes persist in the same transaction, are reused on normal startup, and are rebuilt entry by entry from the log when the format fingerprint changes. Query-view columns live in `host/state.ts` and rebuild on every startup — no per-version migration files.
+- User-facing strings go through the i18n layer (config `lang: "en"`); never hardcode text into logic. Code comments are English and state only what the code can't show.
 
-审计只审真有人在用的功能，结果先交清单，不默认当批全修。
+## Batches
 
-这些算出错：
+Work in batches: define the batch's list when it starts, and park mid-batch discoveries into the next one. A batch is done when `main`'s checks pass, the related issues' states are correct, and worktrees and temp branches are cleaned up.
 
-- 没有密钥、拿错种类的密钥也能进门；一个来源能以别的来源的名义发事件；一轮的 token 能碰别的轮次；通道的回答没核对回答者和原消息。
-- 事件里别人写的文字进了提示词，或者能影响交给谁、在哪个目录、用什么权限。
-- 同一条事件被记两次或派两次；同一组同时跑起超过规定的轮数；没跑成的活丢了、马上重派、或没和期间新来的同一事项的事件合在一起。
-- 回答没叫醒提问的事项，或者一张卡片的回答被算了两次；回答和结案都改变了同一张卡片。
-- 回执写错导致业务重做。
-- 接单程序丢了跑完的结果、把还在跑的当成跑完、把接上原会话后断了的一轮换新会话重做、停止时留下子进程。
-- 内核里出现了对外请求、产品名字或界面。
-- 卡片页面把别人写的字当成标记显示，或者打开链接就算回答。
-- 老插件、规则或配置不改就跑不了，这一版却不是第一位版本（见[协议](docs/protocol.md#版本与兼容)）。
+## Releases
 
-## 一批怎么收尾
+Routine changes ship at most one version a day; crash, data-loss, security and can't-install fixes ship any time. Versioning rules: [protocol](docs/protocol.md#版本与兼容). Version numbers live only on tags, never in files. Pick a commit whose `main` checks passed, run the nightly on it (`gh workflow run nightly.yml --ref main -f commit=<full sha>` — the 200k-step simulation and exhaustive are inside), then tag it with a clear changelog. Published tags never move and never get deleted.
 
-改动按批做。开工时定下这批的清单，中途的新发现记到下一批。这些都做完才算完：
+## Review
 
-- `main` 的检查和每日检查都过。
-- 相关 Issue 的状态都说对了。
-- 工作树和临时分支清掉。
-- 让 Codex 审一遍这批的全部改动，查出的问题留在这一批修。第一个改内核或测试的 PR 合并后就跑一遍每日检查和这次审查，不放到最后。
+The delivery pipeline is the reviewer of record: it reviews PRs to `main` before merge, with the reviewer drawn from the configured agent set. For changes to `kernel/`, `worker/`, `protocol/` or `host/`, prefer a review by an agent that didn't write the code, given only the code, not the author's conclusions; it answers three questions: who else calls the changed functions; does the external-program integration have a real run record; does the same problem exist elsewhere. Record the real-machine environment, steps and results for changes to install, background service or external-program integrations.
 
-一批做完不跟着发版，改动攒到下一个常规版。
+Fix only must-fix findings: something real users will likely hit, or something on the list below. Problems needing several rare conditions together get recorded and fixed when someone actually hits them — a synthetic reproduction is not an incident and is no basis for a fallback. Audits review only features someone actually uses, and deliver the checklist first — never a default fix-everything batch.
 
-## 怎么发版
+These count as errors:
 
-常规改动一天最多发一版，崩溃、丢数据、安全问题、装不上的修复随时发；版本号怎么加见[协议](docs/protocol.md#版本与兼容)。版本号只写在 tag 上，不进任何文件。选一个 `main` 的检查已经通过、真实跑过并核实过的提交，在它上面跑每日检查（`gh workflow run nightly.yml --ref main -f commit=<完整提交号>`，20 万步模拟和穷举也在里面），过了再把 tag 打在它上面，写清这一版改了什么。发出去的 tag 不挪不删。
+- Getting in with no key or the wrong kind of key; one source sending events under another source's name; one round's token touching another round; a channel answer accepted without checking the answerer and the original message.
+- Someone else's wording from an event entering a prompt, or influencing which agent gets the event, in which directory, with what access.
+- The same event recorded or dispatched twice; a group running more rounds than allowed at once; failed work being lost, instantly redispatched, or not merged with newer events about the same matter.
+- An answer failing to wake the matter that asked, or one card's answer counted twice; an answer and a close-out both changing the same card.
+- A wrong receipt causing business to redo work.
+- The worker losing a finished result, treating a running round as finished, redoing a session-resumed round that dropped in a fresh session, or leaving child processes behind on stop.
+- Outbound requests, product names or UI appearing inside the kernel.
+- The card page rendering someone else's text as markup, or counting a link open as an answer.
+- Old plugins, rules or configs that can't run unchanged, in a version that isn't the first (see [protocol](docs/protocol.md#版本与兼容)).
 
-## 内核边界
+## Kernel boundary
 
-`decide(view, input, now, environment)` 只能产生事实；判断和提交在同一事务中，视图按索引读取，判断只保留这次的改动；`evolve` 独占持久投影写入，`commit` 独占日志追加。内核不读时钟、不取随机数、不读环境或文件。时间、规则变更、主密钥和请求从外壳传入；`host/http.ts` 只把 Node 请求变成 Request。视图随时从日志重建，不能绕过日志改业务数据。规则版本、回答、回执都能用 `why` 和 `/v1/stream` 读到。
+`decide(view, input, now, environment)` produces only facts; judgment and commit happen in the same transaction, views are read by index, and judgment keeps only this round's changes; `evolve` holds the exclusive write to the persisted projection, `commit` the exclusive append to the log. The kernel never reads the clock, draws random numbers, or reads environment or files. Time, rule changes, the master key and requests come in from the shell; `host/http.ts` only converts Node requests into `Request`. Views can be rebuilt from the log at any time — business data is never modified bypassing the log. Rule versions, answers and receipts are all readable via `why` and `/v1/stream`.
 
-## 插件与交付边界
+## Plugin and delivery boundaries
 
-- 内置与第三方插件统一为 `plugins/<名字>/{agent,channel,source}.ts`，安装目录优先，内核不导入插件。命令行在 `cli/`，接单程序在 `worker/`；不要再加另一套发现路径。
-- 外部事件只能带资料。Agent、目录、权限、交付仓库、审查命令由可信规则与项目 main 决定。回执事件继承 hops，超过 8 层留记录但不继续派发。
-- 交付进程不能检出或运行 PR 的代码、测试、配置、hooks；只能把裸 Git 对象变成文字快照。默认 Codex 审查忽略用户配置与记忆，保留快照只读沙箱。
-- 队列、并发和重派属于中台。交付插件按 GitHub 状态确定这一轮该做什么，托付给中台的复查记录交付重试次数；应急单次运行复用同一流程。
-- `ops/delivery.json`、四个交付标签和 `delivery` 状态保持约定，审查状态、审查命令和各 Agent 的审查器可配置。Ship 判断放本仓库 Action，依赖的 GitHub Action 固定到完整 SHA。
-- 必须保住的事故逻辑，只收真实运行或真实用户碰到过的：设置只来自 main；分支自己的改动才审查；冲突解决保留；草稿检查不放行；提交或 main 变化不合并；自动合并确认关闭；丢失的合并响应读回；Ship 成功与健康版本一起验证；后续文档提交不掩盖未发布代码；已完成的交付不被后续发布倒退。
-- 交付的其他约定，没有事故依据，要调整时直接改：发现问题的提交不再审第二次；看不到内容的章鱼合并不放行；只审查的 PR 不因清标签失败被合并；目标分支改了不合并；来源声明用提交状态 `delivery-agent/<PR 编号>`。共用策略可以为一个 Agent 指定多位审查器，每轮只在全部完成后登记。
-- 改同一个约定时一起检查代码、协议、示例、两份 README、INSTALL、SKILL、SECURITY 和架构图。搜索旧路径、旧名称、旧数量和旧的能力限制。设计直接写进协议和维护约定。
+- Built-in and third-party plugins are uniformly `plugins/<name>/{agent,channel,source}.ts`, with the install directory taking priority; the kernel doesn't import plugins. The CLI lives in `cli/`, the worker in `worker/`; never add a second discovery path.
+- External events carry data only. Agent, directory, access, delivery repo and review command come from trusted rules and the project's `main`. Receipt events inherit hops; beyond 8 they are recorded but not dispatched further.
+- The delivery process never checks out or runs the PR's code, tests, config or hooks; it only turns bare Git objects into a text snapshot. The review agent ignores user config and memory and works in a read-only snapshot sandbox.
+- Queue, concurrency and redispatch belong to the hub. The delivery plugin decides what this round does from the forge's state and hands off to the hub; the re-check records delivery retry counts; emergency single runs reuse the same flow.
+- `ops/delivery.json`, the four delivery labels and the `delivery` status stay conventions; review status, review command and per-agent reviewers are configurable. The Ship decision lives in this repo's Action; depended-on GitHub Actions are pinned to full SHAs.
+- Incident logic, kept only for things real runs or real users hit: settings come only from `main`; only the branch's own changes get reviewed; conflict resolutions are preserved; draft checks don't pass; a new commit or `main` change blocks the merge; the auto-merge confirm closes; a lost merge response is read back; Ship success is verified together with a healthy version; later doc commits don't mask unreleased code; completed deliveries aren't regressed by later releases.
+- Other delivery conventions have no incident basis — change them directly when needed: the found-commit isn't re-reviewed; octopus merges with invisible content don't pass; review-only PRs aren't merged over a label-clearing failure; a changed target branch blocks the merge; source declaration uses the commit status `delivery-agent/<PR number>`. A shared policy may name several reviewers per agent; each round registers only after all of them finish.
+- When changing a convention, check code, protocol, examples, both READMEs, INSTALL, SKILL, SECURITY and the architecture diagram together. Search for old paths, old names, old counts and old capability limits. Designs go straight into the protocol and the maintenance conventions.
 
-## 验证范围
+## Verification scope
 
-现有测试是行为规格，不为迁就实现改预期；本地什么时候跑模拟、穷举、强杀和变异见「怎么改」，不扩写验证框架。性能只记录实测，不设达标线，不作为发布门槛；不为加速模拟保留另一套内核。实测采用 README 和协议的口径：空闲内存与千连接内存分开，持久化写入不换成批量提交。不写守数字的测试（行数、内存、检查条数）：边界用查越没越界的测试守，长了多少写进汇报让人判断。
+Existing tests are the behavioral spec; never bend expectations to fit an implementation. When to run simulation, exhaustive, kill and mutation locally is defined under "How to change"; don't grow the verification framework. Performance is recorded, never gated: no threshold, no release gate, no second kernel kept for simulation speed. Measure by the README's and protocol's methodology: idle memory separate from thousand-connection memory, and persisted writes never swapped for batch commits. No tests that guard numbers (line counts, memory, checklist lengths): boundaries get boundary tests, and growth goes into the report for a human to judge.
 
-真机脚本在 `scripts/real-agents.ts`、`scripts/real-protocols.ts` 和 `scripts/delivery-e2e.ts`。真实交付脚本要求 `owner/name --run`，会创建并删除指定私有测试仓库；只有用户明确要求运行时才执行。其他测试使用临时 `AGENT_AUTOLOOP_HOME` 和随机端口。飞书用假 CLI；不能拿已在线的应用再开一个事件监听。通道用本地假 HTTP 服务，不发真消息。
+Real-machine scripts: `scripts/real-agents.ts`, `scripts/real-protocols.ts`, `scripts/delivery-e2e.ts`. The real delivery script requires `owner/name --run` and creates and deletes the named private test repo; run it only when the owner explicitly asks. All other tests use a temp `AGENT_AUTOLOOP_HOME` and random ports. Dormant channels (e.g. feishu) use fake CLIs; never open a second event listener on an already-live app. Channels are tested against local fake HTTP servers — no real messages go out.
 
-本机用 `init --no-service` 准备验收时，先从临时 `config.json` 和 `rules.json` 的 `channels` 移除 `desktop` 再启动 `up`。验收桌面通道时才保留 `desktop`，并用放在 PATH 最前面的假命令接收通知。后台启动时记下这次进程的 PID，正常结束、失败和中断时都等该进程退出后再删临时目录。
+When preparing acceptance locally with `init --no-service`, remove `desktop` from the temp `config.json` and `rules.json` `channels` before starting `up`. Keep `desktop` only when accepting the desktop channel itself, and put a fake command at the front of `PATH` to receive notifications. When the hub starts in the background, record its PID, and on normal exit, failure or interruption wait for that process to leave before deleting temp dirs.
 
-`scripts/install-smoke.sh` 在临时 HOME 里走一遍从安装到卸载，装的是已提交的代码，CI 在 Ubuntu 和 macOS 上都跑。Windows 用 `scripts/install-smoke-windows.ts`，共用行为和原生进程检查用 `npm run test:windows`。Unix shell、Homebrew 与服务模拟仍在 Unix 验证，Windows 原生安装、通知和进程树由专用测试覆盖。登录服务在真实桌面会话验证，CI 不注册用户任务。
+`scripts/install-smoke.sh` walks install through uninstall in a temp HOME, installing the committed code; CI runs it on Ubuntu and macOS. Windows uses `scripts/install-smoke-windows.ts`, and shared behavior plus native process checks use `npm run test:windows`. Unix shell, Homebrew and service simulation stay verified on Unix; Windows native install, notifications and process trees are covered by the dedicated tests. The login service is verified in a real desktop session; CI registers no user tasks.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues живут в GitHub Issues этого репозитория, все операции через `gh` CLI. См. `docs/agents/issue-tracker.md`.
+Issues live in this repo's GitHub Issues; every operation goes through the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Пять канонических ролей с дефолтными названиями: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. См. `docs/agents/triage-labels.md`.
+Five canonical roles with the default names: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: корневой `GLOSSARY.md` + `docs/adr/`. См. `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
