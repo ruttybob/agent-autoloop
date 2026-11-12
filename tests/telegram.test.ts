@@ -188,6 +188,42 @@ test("a typed reply counts as an answer to the card the chat is waiting on", asy
   assert.deepEqual(answers, [[5, { text: "都留着吧", by: "owner", ref: "200" }]]);
 });
 
+test("a reply to one of the channel's card messages answers that card; bare text answers the latest open one", async () => {
+  const fake = fakeTelegram();
+  fake.updates.push(
+    {
+      update_id: 5,
+      message: {
+        message_id: 200,
+        reply_to_message: { message_id: 101 },
+        text: "第一张还是删",
+        from: { id: 7, username: "owner" },
+        chat: { id: 42 },
+      },
+    },
+    {
+      update_id: 6,
+      message: { message_id: 201, text: "后面的都留着", from: { id: 7, username: "owner" }, chat: { id: 42 } },
+    },
+  );
+  const stop = new AbortController();
+  const seen: unknown[][] = [];
+  const answers: unknown[][] = [];
+  // Both cards must be out before the replies are taken, so the latest open one is settled and known.
+  let out = 0;
+  await run(
+    fake,
+    stop,
+    hubMock(stop, [{ ...base }, { ...base, id: 7 }], seen, answers, () => {
+      if (++out === 2) fake.go();
+    }),
+  );
+  assert.deepEqual(answers, [
+    [5, { text: "第一张还是删", by: "owner", ref: "200" }],
+    [7, { text: "后面的都留着", by: "owner", ref: "201" }],
+  ]);
+});
+
 test("a card update edits the message it was sent as, instead of sending a second one", async () => {
   const fake = fakeTelegram();
   const stop = new AbortController();

@@ -100,11 +100,11 @@ test("pi: a settled run's last assistant message is the answer, with the session
     0,
     "",
   );
-  // The finished message's own usage is the truth; the delta's running total is only what it said so far.
+  // The last figure pi printed is the session's running total; the worker derives the round's rise from it.
   assert.deepEqual(reading, {
     session: "session-1",
     started: true,
-    usage: { input: 10, output: 2, cached: 5, cost: 0.0315 },
+    sessionUsage: { input: 10, output: 2, cached: 5, cost: 0.0315 },
     finished: true,
     text: "好了",
   });
@@ -129,9 +129,51 @@ test("pi: a run that's still going is no answer and no failure, and a header alo
   assert.deepEqual(reading, {
     session: "session-1",
     started: true,
-    usage: { input: 5, output: 1, cached: 2, cost: 0.005 },
+    sessionUsage: { input: 5, output: 1, cached: 2, cost: 0.005 },
   });
   assert.deepEqual(pi.read(lines(header), null, ""), { session: "session-1" }, "the prompt hasn't gone out yet");
+});
+
+test("pi: the usage a resumed round re-reports is the session's running total, counted once", async () => {
+  const { usageDelta } = await import("../worker/usage.ts");
+  const { addUsage } = await import("../protocol/validate.ts");
+  const round = (spent: object) =>
+    lines(
+      header,
+      { type: "agent_start" },
+      {
+        type: "message_update",
+        usage: { input: 1, output: 1, cost: { total: 0.001 } },
+        assistantMessageEvent: { type: "text_delta", delta: "好" },
+      },
+      assistantEnd({ usage: spent }),
+      { type: "agent_settled", aborted: false },
+    );
+  const first = pi.read(round({ input: 120, output: 30, cacheRead: 60, cost: { total: 0.8 } }), 0, "");
+  // The second round goes on in the same session, so its figures carry the first round's context again.
+  const second = pi.read(round({ input: 220, output: 45, cacheRead: 110, cost: { total: 1.3 } }), 0, "");
+  assert.equal(first.usage, undefined, "pi reports nothing per turn; the worker derives each round's rise");
+  assert.deepEqual(first, {
+    session: "session-1",
+    started: true,
+    sessionUsage: { input: 120, output: 30, cached: 60, cost: 0.8 },
+    finished: true,
+    text: "好了",
+  });
+  assert.deepEqual(second, {
+    session: "session-1",
+    started: true,
+    sessionUsage: { input: 220, output: 45, cached: 110, cost: 1.3 },
+    finished: true,
+    text: "好了",
+  });
+  // The worker's accounting, sessionRise: a session's first round counts its whole total, a resumed one only the rise.
+  const nothing = { input: 0, output: 0, cached: 0, cost: 0 };
+  const counted = addUsage(
+    usageDelta(first.sessionUsage!, nothing),
+    usageDelta(second.sessionUsage!, first.sessionUsage!),
+  );
+  assert.deepEqual(counted, second.sessionUsage, "two rounds add up to the session's final total, not to more");
 });
 
 test("pi: a response that ended in error is the failure, though pi exits zero for it", () => {
@@ -146,7 +188,7 @@ test("pi: a response that ended in error is the failure, though pi exits zero fo
   assert.deepEqual(reading, {
     session: "session-1",
     started: true,
-    usage: { input: 10, output: 2, cached: 5, cost: 0.0315 },
+    sessionUsage: { input: 10, output: 2, cached: 5, cost: 0.0315 },
     finished: true,
     error: "529 overloaded",
   });
@@ -164,7 +206,7 @@ test("pi: an aborted run is the reason it was aborted, not its last words", () =
   assert.deepEqual(reading, {
     session: "session-1",
     started: true,
-    usage: { input: 10, output: 2, cached: 5, cost: 0.0315 },
+    sessionUsage: { input: 10, output: 2, cached: 5, cost: 0.0315 },
     finished: true,
     error: "这一轮被中止了",
   });
