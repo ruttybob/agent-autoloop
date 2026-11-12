@@ -481,6 +481,7 @@
   "写好点“提交文字”；写了再点选项，文字不会带上": "Then press “send text”; text written after pressing a choice is not carried",
   "提交文字": "Send text",
   "飞书通道要在 config.json 写 user，或者先 lark-cli auth login": "The Feishu channel needs user in config.json, or run lark-cli auth login first",
+  "Telegram 通道要在 config.json 写 token 和 chatId": "The Telegram channel needs a token and a chatId in config.json",
   "来源：{\"rule\"}": "Source: {\"rule\"}",
   "[点击处理]({\"link\"})": "[Open to handle]({\"link\"})",
   "[打开链接]({\"url\"})": "[Open link]({\"url\"})",
